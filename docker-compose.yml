@@ -1,0 +1,51 @@
+# Local demo stack: PostgreSQL, a one-shot migrate + seed job, and the Next.js app.
+#   docker compose up --build        -> http://localhost:3000
+# For day-to-day development, run only the database (docker compose up -d db) and use npm run dev.
+name: meridian
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: meridian
+      POSTGRES_PASSWORD: meridian
+      POSTGRES_DB: meridian
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U meridian -d meridian"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Applies db/migrations/*.sql in order, then seeds demo data if the database is empty.
+  migrate:
+    build:
+      context: .
+      target: tools
+    command: ["npm", "run", "db:setup"]
+    environment:
+      DATABASE_URL: postgres://meridian:meridian@db:5432/meridian
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    build:
+      context: .
+      target: runner
+    environment:
+      DATABASE_URL: postgres://meridian:meridian@db:5432/meridian
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-local-demo-secret-change-me-0123456789abcdef}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  pgdata:

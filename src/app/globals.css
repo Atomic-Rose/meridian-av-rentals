@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+/* Meridian design tokens, carried over from the HTML prototype. */
+@theme {
+  --font-sans: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  --color-ink: #101c32; /* navy: header, text */
+  --color-muted: #4e5a6c;
+  --color-line: #dbe2ec;
+  --color-canvas: #f4f6fa; /* page background */
+  --color-cobalt: #194bce; /* primary actions */
+  --color-cobalt-dark: #123aa3;
+  --color-tint: #eaf0ff;
+  --color-good: #17613d;
+  --color-good-bg: #e5f5ec;
+  --color-amber: #78500f;
+  --color-amber-bg: #fff4da;
+  --color-error: #9c231d;
+  --color-error-bg: #fdecea;
+  --color-field: #b7c3d5; /* input borders */
+  --color-header-link: #dbe6ff;
+  --color-header-active: #304268;
+  --color-header-hover: #283859;
+  --color-table-head: #edf1f7;
+
+  /* Breakpoints match the prototype's 410px, 750px, 1050px, and 1100px rules. */
+  --breakpoint-*: initial;
+  --breakpoint-xs: 411px;
+  --breakpoint-md: 751px;
+  --breakpoint-lg: 1051px;
+  --breakpoint-xl: 1101px;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+  html {
+    font-size: 16px;
+  }
+  body {
+    @apply bg-canvas font-sans text-ink;
+  }
+  :focus-visible {
+    outline: 3px solid #4773f1;
+    outline-offset: 3px;
+  }
+  /* Headings receive focus after navigation for screen readers; no ring needed there. */
+  h1[tabindex="-1"]:focus,
+  main:focus {
+    outline: none;
+  }
+  button:not(:disabled),
+  select {
+    cursor: pointer;
+  }
+}
+
+/* The page width used by the header, category bar, and main content. */
+@utility shell {
+  width: min(100% - 72px, 1340px);
+  margin-inline: auto;
+  @media (width < 751px) {
+    width: calc(100% - 34px);
+  }
+}
+
+/* Text inputs and selects share one look. */
+@utility field {
+  min-height: 37px;
+  border: 1px solid var(--color-field);
+  border-radius: 6px;
+  background: white;
+  padding: 7px 9px;
+  font-size: 0.875rem;
+  color: var(--color-ink);
+}
