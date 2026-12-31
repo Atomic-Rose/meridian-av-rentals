@@ -3,9 +3,11 @@ import { nextCookies } from "better-auth/next-js";
 import { genericOAuth, keycloak } from "better-auth/plugins/generic-oauth";
 import { pool } from "@/db/pool";
 import { keycloakConfig, staffAuthPolicy } from "@/lib/staff-auth";
+import { staffCallbackTransaction } from "@/lib/staff-callback";
 
 export const staffOidc = keycloakConfig();
-const staffPolicy = staffAuthPolicy(pool, staffOidc?.issuer);
+const staffCallback = staffCallbackTransaction(pool, process.env.BETTER_AUTH_URL);
+const staffPolicy = staffAuthPolicy(pool, staffOidc?.issuer, staffCallback);
 
 /**
  * Better Auth handles password checks and database-backed sessions.
@@ -16,11 +18,13 @@ const staffPolicy = staffAuthPolicy(pool, staffOidc?.issuer);
  * Better Auth's camelCase names to our snake_case columns.
  */
 export const auth = betterAuth({
-  database: pool,
+  database: staffCallback.database,
   secret: process.env.BETTER_AUTH_SECRET,
   baseURL: process.env.BETTER_AUTH_URL,
   // Provider failures can contain token response details. Surface only our generic UI error.
   logger: { disabled: true },
+  // Let our handler sanitize unexpected failures before Better Call can log them.
+  onAPIError: { throw: true },
   emailAndPassword: {
     enabled: true,
     disableSignUp: true, // Demo accounts come from the seed script.
@@ -72,7 +76,7 @@ export const auth = betterAuth({
       updatedAt: "updated_at",
     },
   },
-  databaseHooks: { session: { create: { before: staffPolicy.beforeSession } } },
+  databaseHooks: { session: { create: { before: staffPolicy.beforeSession, after: staffPolicy.afterSession } } },
   verification: {
     modelName: "auth_verifications",
     fields: {
@@ -102,10 +106,15 @@ export const auth = betterAuth({
           const profile = await response.json();
           // The provider verifies ID-token signature, audience, issuer and nonce,
           // then checks that UserInfo.sub equals its verified ID-token subject.
-          return typeof profile.sub === "string" && typeof profile.email === "string" ? profile : null;
+          if (!await staffPolicy.prepareIdentity(profile, { issuer: claims.iss, subject: claims.sub })) return null;
+          return profile;
         } catch { return null; }
       },
     }] })] : []),
     nextCookies(),
   ],
 });
+
+// The callback transaction commits only after Better Auth issues its marked
+// session successfully. Other endpoints use the original shared pool normally.
+export const handleAuth = (request: Request) => staffCallback.handle(request, auth.handler);

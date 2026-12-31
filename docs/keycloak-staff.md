@@ -1,5 +1,11 @@
 # Keycloak staff demo handoff
 
+> Historical manual-provisioning rollout for commit `4fe69a0`. The current
+> [JIT staff runbook](keycloak-staff-jit.md) supersedes the provisioning, group-change
+> and deployment instructions below. Do not run the manual provisioner for new AD
+> staff on the JIT version. The original runtime secret-entry instructions remain
+> useful if configuring a new environment.
+
 Deployment is manual. These commands have not been run on the VMs. Keep the public origin `https://rentals.meridianstarlabs.com`, staff route `/staff/rentals`, and callback `/api/auth/callback/keycloak`.
 
 ## Authentication and authorization

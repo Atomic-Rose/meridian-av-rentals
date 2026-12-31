@@ -1,12 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { keycloakConfig, staffAuthPolicy, staffRole, staffSessionAllowed } from "@/lib/staff-auth";
 import type { Db } from "@/db/pool";
+import type { StaffCallbackTransaction } from "@/lib/staff-callback";
 
 const issuer = "https://identity.example/realms/staff";
 function setup(role = "coordinator") {
   const query = vi.fn().mockResolvedValue({ rows: [{ id: "staff-one", role }], rowCount: 1 });
   const db = { query } as unknown as Db;
-  const policy = staffAuthPolicy(db, issuer);
+  const scope = { identity: { userId: "staff-one", issuer, subject: "subject-one", role } };
+  const callback = { current: () => scope, currentDb: () => db } as unknown as StaffCallbackTransaction;
+  const policy = staffAuthPolicy(db, issuer, callback);
   const ctx = { path: "/callback/:id", params: { id: "keycloak" }, context: {} };
   const data = { user: { id: "staff-one" }, source: { action: "sign-in", method: "oauth", oauth: { providerId: "keycloak", profile: { sub: "subject-one", groups: ["GG-Rental-Staff"] } } } };
   return { query, db, policy, ctx, data };
@@ -56,7 +59,13 @@ describe("new staff sign-ins", () => {
     const s = setup(); s.ctx.path = "/sign-in/social";
     expect(await validate(s)).toEqual({ error: "staff_access_denied" });
   });
-  it("denies unsupported, ambiguous and changed groups", async () => {
+  it("rejects a callback without the verified provisioning scope", async () => {
+    const s = setup();
+    s.policy = staffAuthPolicy(s.db, issuer);
+    expect(await validate(s)).toEqual({ error: "staff_access_denied" });
+    expect(s.query).not.toHaveBeenCalled();
+  });
+  it("denies unsupported, ambiguous and unprepared group changes", async () => {
     for (const groups of [["GG-Rental-Managers"], ["GG-Rental-Staff", "GG-Warehouse"], ["GG-Warehouse"], []]) {
       const s = setup(); s.data.source.oauth.profile.groups = groups;
       expect(await validate(s)).toEqual({ error: "staff_access_denied" });
