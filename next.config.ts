@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Build a self-contained server (.next/standalone/server.js) for Docker or a plain VM behind Caddy.
   output: "standalone",
+  serverExternalPackages: ["ldapts"],
   cacheComponents: true,
   partialPrefetching: true,
   images: {

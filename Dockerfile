@@ -31,6 +31,8 @@ ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0 \
     PORT=3000
 COPY --from=builder --chown=node:node /app/.next/standalone ./
+COPY --from=deps --chown=node:node /app/node_modules/ldapts ./node_modules/ldapts
+COPY --from=deps --chown=node:node /app/node_modules/strict-event-emitter-types ./node_modules/strict-event-emitter-types
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 COPY --from=builder --chown=node:node /app/public ./public
 USER node

@@ -14,6 +14,7 @@
     "db:reset": "node --env-file-if-exists=.env.local scripts/reset.mjs",
     "staff:check-sessions": "node scripts/check-staff-sessions.mjs",
     "test": "vitest run",
+    "test:image": "node scripts/smoke-runner-image.mjs",
     "test:e2e": "playwright test"
   },
   "dependencies": {

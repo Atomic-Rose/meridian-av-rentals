@@ -8,3 +8,6 @@ playwright-report
 *.tsbuildinfo
 next-env.d.ts
 meridian-av-rentals.html
+app.*.env
+staff-session-check.env
+*.log

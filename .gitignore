@@ -44,3 +44,8 @@ next-env.d.ts
 /test-results/
 /playwright-report/
 !.env.example
+
+# Host deployment configuration and private operational logs must stay local.
+app.*.env
+staff-session-check.env
+*.log

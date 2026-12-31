@@ -1,6 +1,6 @@
 # Scheduled AD staff-session revocation
 
-Based on the clean deployed JIT commit `c20d3ea`. These are reviewable deployment instructions, not actions performed on the VMs. No live AD changes, deployment or live timing measurement were performed here. Keep the existing public hostname, Keycloak client/MFA flow and staff route. The working APP01 web env file for this rollout is **`~/.config/meridian-rentals/app.keycloak.env`**.
+The initial implementation was based on JIT commit `c20d3ea`; see [the clean-release reconciliation](staff-session-release.md) for the verified APP01 packaging and runtime settings. The operator subsequently reported successful live scheduled revocation. No live AD or deployment actions were performed by Codex. Keep the existing public hostname, Keycloak client/MFA flow and staff route. The working APP01 web env file is **`~/.config/meridian-rentals/app.directory.env`**, a complete web env file; the checker uses its separate `staff-session-check.env`.
 
 ## Behavior and trust boundary
 
@@ -63,7 +63,7 @@ Run as `administrator` in Bash, from the reviewed checkout. Do not enable shell 
 set -euo pipefail
 umask 077
 CONFIG="$HOME/.config/meridian-rentals"
-WEB_ENV="$CONFIG/app.keycloak.env"
+WEB_ENV="$CONFIG/app.directory.env"
 JOB_ENV="$CONFIG/staff-session-check.env"
 KEYCLOAK_CA="$CONFIG/keycloak-root.crt"
 LDAPS_CA="$CONFIG/ldaps-root.crt"
@@ -73,8 +73,8 @@ BACKUP="$CONFIG/revocation-backup-$(date +%Y%m%d%H%M%S)"
 test -r "$WEB_ENV"
 test -r "$KEYCLOAK_CA"
 mkdir -p "$BACKUP"
-cp -p "$WEB_ENV" "$BACKUP/app.keycloak.env"
-chmod 600 "$WEB_ENV" "$BACKUP/app.keycloak.env"
+cp -p "$WEB_ENV" "$BACKUP/app.directory.env"
+chmod 600 "$WEB_ENV" "$BACKUP/app.directory.env"
 podman inspect --format '{{.Image}}' meridian-rentals-app > "$BACKUP/old-image"
 podman image tag "$(cat "$BACKUP/old-image")" localhost/meridian-rentals:pre-revocation
 podman inspect --format '{{index .Config.Labels "PODMAN_SYSTEMD_UNIT"}}' meridian-rentals-app
@@ -141,7 +141,7 @@ if urllib.parse.unquote(u.username or '')!='meridian_app': raise SystemExit('Web
 values={
  'STAFF_DIRECTORY_CHECK_ENABLED':'true',
  'STAFF_LDAPS_URL':'ldaps://rentals-dc01.ad.meridianstarlabs.com:636',
- 'STAFF_LDAP_BASE_DN':input('AD domain/group search base DN: '),
+ 'STAFF_LDAP_BASE_DN':input('Groups OU search base DN: '),
  'STAFF_LDAP_USERS_DN':input('Exact Staff OU DN (one-level user search): '),
  'STAFF_LDAP_COORDINATOR_DN':input('GG-Rental-Staff distinguishedName: '),
  'STAFF_LDAP_WAREHOUSE_DN':input('GG-Warehouse distinguishedName: '),
@@ -305,10 +305,13 @@ curl --fail --silent --show-error https://rentals.meridianstarlabs.com/sign-in -
 ss -ltn '( sport = :3000 )'
 install -D -m 644 deploy/systemd/user/meridian-staff-session-check.service "$HOME/.config/systemd/user/meridian-staff-session-check.service"
 install -D -m 644 deploy/systemd/user/meridian-staff-session-check.timer "$HOME/.config/systemd/user/meridian-staff-session-check.timer"
+touch "$CONFIG/staff-session-check.log"
+chmod 600 "$CONFIG/staff-session-check.log"
+install -D -m 644 deploy/systemd/user/meridian-staff-session-check.service.d/10-output.conf "$HOME/.config/systemd/user/meridian-staff-session-check.service.d/10-output.conf"
 systemctl --user daemon-reload
 # One manual positive-control health check BEFORE the unattended live test.
 systemctl --user start meridian-staff-session-check.service
-journalctl --user -u meridian-staff-session-check.service -n 30 --no-pager -o cat
+tail -n 30 "$CONFIG/staff-session-check.log"
 sudo loginctl enable-linger administrator
 loginctl show-user administrator -p Linger
 systemctl --user enable --now meridian-staff-session-check.timer
@@ -324,6 +327,7 @@ After a planned APP01 reboot, without any interactive login first, check from an
 systemctl --user status meridian-staff-session-check.service meridian-staff-session-check.timer --no-pager
 systemctl --user list-timers --all meridian-staff-session-check.timer
 journalctl --user -u meridian-staff-session-check.service --since '10 minutes ago' --no-pager -o cat
+tail -n 50 "$HOME/.config/meridian-rentals/staff-session-check.log"
 podman ps --filter name=meridian-staff-session-check --format '{{.Names}} {{.Status}}'
 ```
 
@@ -357,11 +361,10 @@ if (Get-ADGroupMember -Server $dc -Identity 'GG-Warehouse' -Recursive | Where-Ob
 [pscustomobject]@{ RemoveStartedUTC=$removeStartedUtc; RemoveCompletedUTC=$removedUtc }
 ```
 
-Wait for the already-enabled timer. On APP01, inspect the journal (reading logs does not trigger the job):
+Wait for the already-enabled timer. On APP01, inspect the private checker log (reading it does not trigger the job). With the verified output override, the journal contains systemd lifecycle messages and the checker JSON is in this file:
 
 ```bash
-journalctl --user -u meridian-staff-session-check.service --since '5 minutes ago' --no-pager -o cat \
-  | grep '"event":"staff_sessions_revoked"'
+grep '"event":"staff_sessions_revoked"' "$HOME/.config/meridian-rentals/staff-session-check.log" | tail -n 10
 ```
 
 Record the matching local user ID, `time`, `reason`, session count and timer activation. Expected reason is `unsupported_or_conflicting_groups`. Refresh the existing Warehouse tab and its detail page: both must lose staff access. A valid direct staff action submitted with that old session must make no rental change. A new AD-password/OTP sign-in must remain denied even if Keycloak still publishes cached Warehouse groups. The coordinator and customer controls must remain usable. No passwords, session cookies, OTP setup material or HAR files should be exported into test notes.
@@ -407,8 +410,8 @@ systemctl --user stop meridian-staff-session-check.service
 podman rm -f --ignore meridian-staff-session-check
 read -r -p 'Saved revocation-backup directory: ' BACKUP
 CONFIG="$HOME/.config/meridian-rentals"
-WEB_ENV="$CONFIG/app.keycloak.env"
-cp -p "$BACKUP/app.keycloak.env" "$WEB_ENV"
+WEB_ENV="$CONFIG/app.directory.env"
+cp -p "$BACKUP/app.directory.env" "$WEB_ENV"
 # If the previous launcher was Quadlet:
 if test -f "$BACKUP/quadlet-path"; then
   QUADLET="$(cat "$BACKUP/quadlet-path")"
@@ -447,4 +450,4 @@ If an older launcher removed the previous container on stop, recreate it from th
 - `npx vitest run --config vitest.auth.config.mts`: **53 tests passed** without PostgreSQL. This includes real local TLS sockets rejecting an untrusted CA and a wrong hostname before LDAP credentials are sent. OpenSSL generates temporary certificates/keys for those tests; no key/password fixtures are committed. On Windows the tests use Git for Windows OpenSSL; on other systems provide `openssl` on PATH.
 - Runbook Bash blocks were syntax checked. Image builds, user systemd/reboot behavior and all VM setup commands remain unexecuted here.
 
-Local directory-success responses are mocked; real DC certificate/ACL behavior, Keycloak's GUID mapper and nested-group behavior, the rootless units/reboot, and live removal-to-revocation latency still require the acceptance test above. **Observed live latency: not measured**, because deployment and live AD changes were explicitly out of scope.
+Local directory-success responses are mocked. The operator subsequently confirmed that removing `demo.warehouse.jit` from `GG-Warehouse` caused the scheduled timer to revoke its active session and the open staff tab lost access on refresh. No numerical removal/revocation timestamps were supplied, so elapsed live latency is not asserted. Nested-group and reboot tests were not separately reported. See the clean-release reconciliation for the verified runtime configuration and build-path evidence.
