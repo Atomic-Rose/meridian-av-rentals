@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { pool } from "@/db/pool";
 import { findActor } from "@/db/queries/users";
-import { auth, staffOidc } from "@/lib/auth";
+import { auth, staffOidc, staffDirectory } from "@/lib/auth";
 import { staffSessionAllowed } from "@/lib/staff-auth";
 import type { Actor } from "@/rentals/types";
 
@@ -17,7 +17,7 @@ export const getCurrentActor = cache(async (): Promise<Actor | null> => {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return null;
   const actor = await findActor(pool, session.user.id);
-  if (!actor || !await staffSessionAllowed(pool, staffOidc?.issuer, actor.id, session.session.id, actor.role)) return null;
+  if (!actor || !await staffSessionAllowed(pool, staffOidc?.issuer, actor.id, session.session.id, actor.role, Boolean(staffDirectory))) return null;
   return actor;
 });
 

@@ -1,0 +1,9 @@
+[Unit]
+Description=Check Meridian staff AD authorization and revoke ineligible sessions
+
+[Service]
+Type=oneshot
+TimeoutStartSec=300
+ExecStartPre=-/usr/bin/podman rm -f --ignore meridian-staff-session-check
+ExecStart=/usr/bin/podman run --rm --name meridian-staff-session-check --pull=never --network host --user 1000:1000 --env-file %h/.config/meridian-rentals/staff-session-check.env --volume %h/.config/meridian-rentals/ldaps-root.crt:/etc/meridian/ldaps-root.crt:ro,z --secret meridian-staff-ldap,target=staff-ldap-password,uid=1000,gid=1000,mode=0400 localhost/meridian-rentals-tools:staff-revocation node scripts/check-staff-sessions.mjs
+ExecStop=-/usr/bin/podman stop --ignore --time 5 meridian-staff-session-check

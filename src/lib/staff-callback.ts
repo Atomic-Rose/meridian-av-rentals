@@ -3,7 +3,7 @@ import type { Pool, PoolClient } from "pg";
 import type { Db } from "@/db/pool";
 import { isAPIError } from "better-auth/api";
 
-export type StaffIdentity = { userId: string; issuer: string; subject: string; role: string };
+export type StaffIdentity = { userId: string; issuer: string; subject: string; role: string; adGuid?: string };
 type CallbackScope = {
   client?: PoolClient;
   identity?: StaffIdentity;
@@ -59,8 +59,9 @@ export function staffCallbackTransaction(pool: Pool, publicURL?: string) {
           const identity = scope.identity;
           const { rowCount } = identity && scope.sessionId ? await scope.client.query(
             `SELECT 1 FROM auth_sessions WHERE id = $1 AND user_id = $2
-             AND staff_issuer = $3 AND staff_subject = $4 AND staff_role = $5 AND expires_at > now()`,
-            [scope.sessionId, identity.userId, identity.issuer, identity.subject, identity.role],
+             AND staff_issuer = $3 AND staff_subject = $4 AND staff_role = $5 AND expires_at > now()
+             AND staff_ad_object_guid IS NOT DISTINCT FROM $6::uuid`,
+            [scope.sessionId, identity.userId, identity.issuer, identity.subject, identity.role, identity.adGuid ?? null],
           ) : { rowCount: 0 };
           if (response.status !== 302 || !response.headers.has("location") || rowCount !== 1) {
             await scope.client.query("ROLLBACK");

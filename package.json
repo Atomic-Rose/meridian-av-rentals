@@ -12,11 +12,13 @@
     "db:seed": "node --env-file-if-exists=.env.local scripts/seed.mjs",
     "db:setup": "npm run db:migrate && npm run db:seed",
     "db:reset": "node --env-file-if-exists=.env.local scripts/reset.mjs",
+    "staff:check-sessions": "node scripts/check-staff-sessions.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test"
   },
   "dependencies": {
     "better-auth": "^1.7.30",
+    "ldapts": "9.3.11",
     "next": "16.5.1",
     "pg": "^8.23.1",
     "react": "19.3.1",

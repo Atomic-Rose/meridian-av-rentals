@@ -13,6 +13,7 @@ vi.mock("@/db/queries/users", () => ({ findActor: mocks.findActor }));
 vi.mock("@/lib/auth", () => ({
   auth: { api: { getSession: mocks.getSession } },
   staffOidc: { issuer: "https://identity.example/realms/staff" },
+  staffDirectory: null,
 }));
 vi.mock("@/rentals/workflow", () => ({
   issueQuote: mocks.work, replaceUnit: mocks.work, recordPickup: mocks.work, recordReturn: mocks.work,

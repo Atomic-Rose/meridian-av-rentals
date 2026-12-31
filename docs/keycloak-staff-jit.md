@@ -1,5 +1,10 @@
 # JIT staff sign-in: implementation and APP01 handoff
 
+> For the subsequent directory-backed session-revocation rollout, use
+> [the revocation runbook](staff-session-revocation.md). It supersedes the
+> group-removal timing and deployment instructions here, and uses APP01's current
+> `app.keycloak.env` file. Legacy JIT behavior below describes commit `c20d3ea`.
+
 This branch starts from the clean deployed Keycloak commit `4fe69a0`. Nothing has been pushed, merged or deployed. Use the existing origin `https://rentals.meridianstarlabs.com`, staff entry `/staff/rentals`, issuer `https://id.meridianstarlabs.com/realms/rentals-staff`, confidential client `meridian-staff`, and callback `/api/auth/callback/keycloak`.
 
 ## Provisioning and session policy

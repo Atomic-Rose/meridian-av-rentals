@@ -58,6 +58,10 @@ deployment/rollback commands and the Windows acceptance checklist, see
 local account at their first verified Keycloak sign-in. With Keycloak configured,
 seeded staff password sessions no longer authorize staff access.
 
+For automatic 60-second AD session checks, immutable objectGUID rollout, the
+separate LDAPS CA, least-privilege job credentials and APP01 user timer, see
+[the staff-session revocation runbook](docs/staff-session-revocation.md).
+
 ## Tests
 
 ```sh

@@ -4,10 +4,13 @@ import { genericOAuth, keycloak } from "better-auth/plugins/generic-oauth";
 import { pool } from "@/db/pool";
 import { keycloakConfig, staffAuthPolicy } from "@/lib/staff-auth";
 import { staffCallbackTransaction } from "@/lib/staff-callback";
+import { directoryFromEnv } from "../../scripts/lib/staff-directory.mjs";
 
 export const staffOidc = keycloakConfig();
+export const staffDirectory = directoryFromEnv();
+if (staffDirectory && !staffOidc) throw new Error("Directory authorization requires configured Keycloak staff sign-in.");
 const staffCallback = staffCallbackTransaction(pool, process.env.BETTER_AUTH_URL);
-const staffPolicy = staffAuthPolicy(pool, staffOidc?.issuer, staffCallback);
+const staffPolicy = staffAuthPolicy(pool, staffOidc?.issuer, staffCallback, staffDirectory);
 
 /**
  * Better Auth handles password checks and database-backed sessions.
@@ -36,6 +39,7 @@ export const auth = betterAuth({
       staffIssuer: { type: "string", required: false, input: false, fieldName: "staff_issuer" },
       staffSubject: { type: "string", required: false, input: false, fieldName: "staff_subject" },
       staffRole: { type: "string", required: false, input: false, fieldName: "staff_role" },
+      staffAdObjectGuid: { type: "string", required: false, input: false, fieldName: "staff_ad_object_guid" },
     },
     fields: {
       userId: "user_id",
@@ -106,7 +110,7 @@ export const auth = betterAuth({
           const profile = await response.json();
           // The provider verifies ID-token signature, audience, issuer and nonce,
           // then checks that UserInfo.sub equals its verified ID-token subject.
-          if (!await staffPolicy.prepareIdentity(profile, { issuer: claims.iss, subject: claims.sub })) return null;
+          if (!await staffPolicy.prepareIdentity(profile, { issuer: claims.iss, subject: claims.sub, adObjectGuid: claims.ad_object_guid })) return null;
           return profile;
         } catch { return null; }
       },
