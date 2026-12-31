@@ -52,6 +52,11 @@ All accounts are fictional. The password for every account is `meridian-demo`.
 
 Routes: `/catalog`, `/requests`, and `/requests/[id]` for customers; `/staff/rentals` and `/staff/rentals/[id]` for staff.
 
+For Keycloak-backed staff authentication, runtime configuration, identity provisioning,
+APP01 deployment/rollback commands and the Windows acceptance checklist, see
+[the staff authentication runbook](docs/keycloak-staff.md). With Keycloak configured,
+seeded staff password sessions no longer authorize staff access.
+
 ## Tests
 
 ```sh

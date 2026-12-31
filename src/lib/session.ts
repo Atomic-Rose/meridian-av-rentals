@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { pool } from "@/db/pool";
 import { findActor } from "@/db/queries/users";
-import { auth } from "@/lib/auth";
+import { auth, staffOidc } from "@/lib/auth";
+import { staffSessionAllowed } from "@/lib/staff-auth";
 import type { Actor } from "@/rentals/types";
 
 /**
@@ -15,7 +16,9 @@ import type { Actor } from "@/rentals/types";
 export const getCurrentActor = cache(async (): Promise<Actor | null> => {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return null;
-  return findActor(pool, session.user.id);
+  const actor = await findActor(pool, session.user.id);
+  if (!actor || !await staffSessionAllowed(pool, staffOidc?.issuer, actor.id, session.session.id, actor.role)) return null;
+  return actor;
 });
 
 /** For pages that need a signed-in person: sends everyone else to sign in, then back. */

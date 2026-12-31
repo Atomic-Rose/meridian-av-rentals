@@ -1,6 +1,11 @@
 import { betterAuth } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
+import { genericOAuth, keycloak } from "better-auth/plugins/generic-oauth";
 import { pool } from "@/db/pool";
+import { keycloakConfig, staffAuthPolicy } from "@/lib/staff-auth";
+
+export const staffOidc = keycloakConfig();
+const staffPolicy = staffAuthPolicy(pool, staffOidc?.issuer);
 
 /**
  * Better Auth handles password checks and database-backed sessions.
@@ -14,6 +19,8 @@ export const auth = betterAuth({
   database: pool,
   secret: process.env.BETTER_AUTH_SECRET,
   baseURL: process.env.BETTER_AUTH_URL,
+  // Provider failures can contain token response details. Surface only our generic UI error.
+  logger: { disabled: true },
   emailAndPassword: {
     enabled: true,
     disableSignUp: true, // Demo accounts come from the seed script.
@@ -21,6 +28,11 @@ export const auth = betterAuth({
   session: {
     modelName: "auth_sessions",
     expiresIn: 60 * 60 * 8, // 8 hours
+    additionalFields: {
+      staffIssuer: { type: "string", required: false, input: false, fieldName: "staff_issuer" },
+      staffSubject: { type: "string", required: false, input: false, fieldName: "staff_subject" },
+      staffRole: { type: "string", required: false, input: false, fieldName: "staff_role" },
+    },
     fields: {
       userId: "user_id",
       expiresAt: "expires_at",
@@ -31,6 +43,7 @@ export const auth = betterAuth({
     },
   },
   user: {
+    validateUserInfo: staffPolicy.validateUserInfo,
     modelName: "app_users",
     fields: {
       emailVerified: "email_verified",
@@ -43,6 +56,8 @@ export const auth = betterAuth({
     },
   },
   account: {
+    accountLinking: { enabled: false },
+    updateAccountOnSignIn: false,
     modelName: "auth_accounts",
     fields: {
       userId: "user_id",
@@ -57,6 +72,7 @@ export const auth = betterAuth({
       updatedAt: "updated_at",
     },
   },
+  databaseHooks: { session: { create: { before: staffPolicy.beforeSession } } },
   verification: {
     modelName: "auth_verifications",
     fields: {
@@ -66,5 +82,30 @@ export const auth = betterAuth({
     },
   },
   // Lets server actions set the session cookie after signing in.
-  plugins: [nextCookies()],
+  plugins: [
+    ...(staffOidc ? [genericOAuth({ config: [{
+      ...keycloak({ ...staffOidc, pkce: true, disableSignUp: true, disableImplicitSignUp: true }),
+      requireIdTokenVerification: true,
+      // Always fetch fresh groups; the default implementation can prefer ID-token claims.
+      async getUserInfo(tokens) {
+        if (!tokens.accessToken || !tokens.idToken) return null;
+        try {
+          // Generic OAuth verified this token before calling getUserInfo. Pin the
+          // issuer as well, instead of trusting an unexpected discovery issuer.
+          const claims = JSON.parse(Buffer.from(tokens.idToken.split(".")[1], "base64url").toString());
+          if (claims.iss !== staffOidc.issuer) return null;
+          const response = await fetch(`${staffOidc.issuer}/protocol/openid-connect/userinfo`, {
+            headers: { Authorization: `Bearer ${tokens.accessToken}` },
+            cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10000),
+          });
+          if (!response.ok) return null;
+          const profile = await response.json();
+          // The provider verifies ID-token signature, audience, issuer and nonce,
+          // then checks that UserInfo.sub equals its verified ID-token subject.
+          return typeof profile.sub === "string" && typeof profile.email === "string" ? profile : null;
+        } catch { return null; }
+      },
+    }] })] : []),
+    nextCookies(),
+  ],
 });

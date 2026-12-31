@@ -98,8 +98,10 @@ describe("permissions and status rules", () => {
     const id = await quotedRequest(avery, "2026-12-28", "2026-12-29", { mic: 1 });
 
     expect(await workflow.issueQuote(avery, 1042, { camera: 1 })).toMatchObject({ ok: false, message: "Only a coordinator can issue quotes." });
+    expect(await workflow.issueQuote(sam, id, { camera: 1 })).toMatchObject({ ok: false, message: "Only a coordinator can issue quotes." });
     expect(await workflow.recordPickup(dana, id, [])).toMatchObject({ ok: false, message: "Only a warehouse can record pickups." });
     expect(await workflow.recordReturn(avery, 1042, {})).toMatchObject({ ok: false, message: "Only a warehouse can record returns." });
+    expect(await workflow.recordReturn(dana, 1042, {})).toMatchObject({ ok: false, message: "Only a warehouse can record returns." });
     expect(await workflow.acceptQuote(sam, id)).toMatchObject({ ok: false });
     expect(await workflow.submitRequest(dana, { start: "2026-12-28", end: "2026-12-29", items: [{ productId: "mic", quantity: 1 }] })).toMatchObject({ ok: false });
 

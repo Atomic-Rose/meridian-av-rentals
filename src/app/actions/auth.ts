@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { pool } from "@/db/pool";
 import { findActor } from "@/db/queries/users";
-import { auth } from "@/lib/auth";
+import { auth, staffOidc } from "@/lib/auth";
 import { homePathFor } from "@/lib/session";
 
 export type SignInState = { message: string; email: string } | null;
@@ -46,4 +46,20 @@ export async function signIn(_previous: SignInState, formData: FormData): Promis
 export async function signOut(): Promise<void> {
   await auth.api.signOut({ headers: await headers() });
   redirect("/sign-in");
+}
+
+export async function signInStaff(): Promise<void> {
+  if (!staffOidc) redirect("/sign-in");
+  let url: string | undefined;
+  try {
+    const result = await auth.api.signInSocial({
+      headers: await headers(),
+      body: { provider: "keycloak", callbackURL: "/staff/rentals", errorCallbackURL: "/sign-in?staffError=1" },
+    });
+    url = result.url;
+  } catch {
+    // Discovery/network failures must not expose provider response details.
+    redirect("/sign-in?staffError=1");
+  }
+  redirect(url || "/sign-in?staffError=1");
 }
